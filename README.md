@@ -91,6 +91,6 @@ Pembagian sistem ke dalam beberapa repositori juga membuat pengembangan dan peme
 
 ---
 
-**Program Studi:** [Nama Program Studi]  
+**Program Studi:** D3 Teknik Informatika 2C
 **Institusi:** Politeknik Negeri Indramayu  
 **Tahun:** 2026
