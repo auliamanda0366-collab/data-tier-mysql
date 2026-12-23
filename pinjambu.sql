@@ -3,9 +3,9 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Dec 19, 2026 at 12:36 PM
--- Server version: 8.0.30
--- PHP Version: 8.5.10
+-- Generation Time: Dec 21, 2026 at 10:48 AM
+-- Server version: 8.4.3
+-- PHP Version: 8.3.33
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -29,13 +29,13 @@ SET time_zone = "+00:00";
 
 CREATE TABLE `anggota` (
   `id_anggota` bigint UNSIGNED NOT NULL,
-  `nim` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `nama` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `program_studi` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `no_telepon` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `alamat` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `status` enum('Aktif','Nonaktif') COLLATE utf8mb4_unicode_ci DEFAULT 'Aktif',
+  `nim` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nama` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `program_studi` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `no_telepon` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `alamat` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` enum('Aktif','Nonaktif') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'Aktif',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -47,17 +47,17 @@ CREATE TABLE `anggota` (
 
 CREATE TABLE `buku` (
   `id_buku` bigint UNSIGNED NOT NULL,
-  `kode_buku` varchar(25) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `isbn` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `judul` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `penulis` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `kode_buku` varchar(25) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `isbn` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `judul` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `penulis` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `id_penerbit` bigint UNSIGNED NOT NULL,
   `id_kategori` bigint UNSIGNED NOT NULL,
   `tahun_terbit` year NOT NULL,
   `stok` int UNSIGNED NOT NULL DEFAULT '0',
   `stok_tersedia` int UNSIGNED NOT NULL DEFAULT '0',
-  `lokasi_rak` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `deskripsi` text COLLATE utf8mb4_unicode_ci,
+  `lokasi_rak` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `deskripsi` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -85,9 +85,9 @@ CREATE TABLE `detail_pengembalian` (
   `id_pengembalian` bigint UNSIGNED NOT NULL,
   `id_detail` bigint UNSIGNED NOT NULL,
   `jumlah_dikembalikan` int UNSIGNED DEFAULT '1',
-  `kondisi_buku` enum('Baik','Rusak','Hilang') COLLATE utf8mb4_unicode_ci DEFAULT 'Baik',
+  `kondisi_buku` enum('Baik','Rusak','Hilang') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'Baik',
   `denda` decimal(12,2) DEFAULT '0.00',
-  `keterangan` text COLLATE utf8mb4_unicode_ci
+  `keterangan` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -98,8 +98,8 @@ CREATE TABLE `detail_pengembalian` (
 
 CREATE TABLE `kategori` (
   `id_kategori` bigint UNSIGNED NOT NULL,
-  `nama_kategori` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `deskripsi` text COLLATE utf8mb4_unicode_ci,
+  `nama_kategori` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `deskripsi` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -111,13 +111,13 @@ CREATE TABLE `kategori` (
 
 CREATE TABLE `peminjaman` (
   `id_peminjaman` bigint UNSIGNED NOT NULL,
-  `kode_transaksi` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `kode_transaksi` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `id_anggota` bigint UNSIGNED NOT NULL,
   `id_petugas` bigint UNSIGNED NOT NULL,
   `tanggal_pinjam` date NOT NULL,
   `tanggal_jatuh_tempo` date NOT NULL,
-  `status` enum('Dipinjam','Dikembalikan','Terlambat') COLLATE utf8mb4_unicode_ci DEFAULT 'Dipinjam',
-  `keterangan` text COLLATE utf8mb4_unicode_ci,
+  `status` enum('Dipinjam','Dikembalikan','Terlambat') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'Dipinjam',
+  `keterangan` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -129,10 +129,10 @@ CREATE TABLE `peminjaman` (
 
 CREATE TABLE `penerbit` (
   `id_penerbit` bigint UNSIGNED NOT NULL,
-  `nama_penerbit` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `alamat` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `email` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `no_telepon` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `nama_penerbit` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `alamat` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `no_telepon` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -144,9 +144,9 @@ CREATE TABLE `penerbit` (
 
 CREATE TABLE `pengaturan` (
   `id_pengaturan` bigint UNSIGNED NOT NULL,
-  `nama_pengaturan` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `nilai_pengaturan` text COLLATE utf8mb4_unicode_ci,
-  `deskripsi` text COLLATE utf8mb4_unicode_ci,
+  `nama_pengaturan` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nilai_pengaturan` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+  `deskripsi` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -158,12 +158,12 @@ CREATE TABLE `pengaturan` (
 
 CREATE TABLE `pengembalian` (
   `id_pengembalian` bigint UNSIGNED NOT NULL,
-  `kode_pengembalian` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `kode_pengembalian` varchar(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `id_peminjaman` bigint UNSIGNED NOT NULL,
   `id_petugas` bigint UNSIGNED NOT NULL,
   `tanggal_pengembalian` date NOT NULL,
   `total_denda` decimal(12,2) DEFAULT '0.00',
-  `keterangan` text COLLATE utf8mb4_unicode_ci,
+  `keterangan` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -175,13 +175,20 @@ CREATE TABLE `pengembalian` (
 
 CREATE TABLE `petugas` (
   `id_petugas` bigint UNSIGNED NOT NULL,
-  `kode_petugas` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `nama` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `no_telepon` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `alamat` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `kode_petugas` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `nama` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `no_telepon` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `alamat` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `petugas`
+--
+
+INSERT INTO `petugas` (`id_petugas`, `kode_petugas`, `nama`, `email`, `no_telepon`, `alamat`, `created_at`) VALUES
+(1, '	PTG001', 'Dewi  Anjani', 'Rinnnoo1010@gmail.com', NULL, NULL, '2026-12-20 17:44:11');
 
 -- --------------------------------------------------------
 
@@ -194,8 +201,8 @@ CREATE TABLE `riwayat_transaksi` (
   `id_user` bigint UNSIGNED DEFAULT NULL,
   `id_peminjaman` bigint UNSIGNED DEFAULT NULL,
   `id_pengembalian` bigint UNSIGNED DEFAULT NULL,
-  `jenis_aktivitas` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `keterangan` text COLLATE utf8mb4_unicode_ci,
+  `jenis_aktivitas` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `keterangan` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `waktu_aktivitas` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -207,8 +214,8 @@ CREATE TABLE `riwayat_transaksi` (
 
 CREATE TABLE `roles` (
   `id_role` bigint UNSIGNED NOT NULL,
-  `nama_role` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `deskripsi` text COLLATE utf8mb4_unicode_ci,
+  `nama_role` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `deskripsi` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -230,12 +237,19 @@ CREATE TABLE `users` (
   `id_role` bigint UNSIGNED NOT NULL,
   `id_anggota` bigint UNSIGNED DEFAULT NULL,
   `id_petugas` bigint UNSIGNED DEFAULT NULL,
-  `username` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `password` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `email` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` enum('Aktif','Nonaktif') COLLATE utf8mb4_unicode_ci DEFAULT 'Aktif',
+  `username` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `email` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` enum('Aktif','Nonaktif') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'Aktif',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `users`
+--
+
+INSERT INTO `users` (`id_user`, `id_role`, `id_anggota`, `id_petugas`, `username`, `password`, `email`, `status`, `created_at`) VALUES
+(1, 1, NULL, 1, 'admin', '$2y$10$H8t4YQpnmkd00/xynH./4uaXmGrAmz0Cak99QhNIrx1xrGLUv8pkq', 'admin@pinjambu.com', 'Aktif', '2026-12-21 06:28:25');
 
 --
 -- Indexes for dumped tables
@@ -411,7 +425,7 @@ ALTER TABLE `pengembalian`
 -- AUTO_INCREMENT for table `petugas`
 --
 ALTER TABLE `petugas`
-  MODIFY `id_petugas` bigint UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id_petugas` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `riwayat_transaksi`
@@ -429,7 +443,7 @@ ALTER TABLE `roles`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id_user` bigint UNSIGNED NOT NULL AUTO_INCREMENT;
+  MODIFY `id_user` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- Constraints for dumped tables
@@ -490,21 +504,3 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
-
--- =========================================
--- OPTIMASI INDEX TRANSAKSI PINJAMBU
--- =========================================
-
-ALTER TABLE riwayat_transaksi
-ADD INDEX idx_riwayat_jenis
-(jenis_aktivitas, id_riwayat);
-
-ALTER TABLE peminjaman
-ADD INDEX idx_peminjaman_tanggal
-(tanggal_pinjam),
-ADD INDEX idx_peminjaman_status_tempo
-(status, tanggal_jatuh_tempo);
-
-ALTER TABLE pengembalian
-ADD INDEX idx_pengembalian_tanggal
-(tanggal_pengembalian);

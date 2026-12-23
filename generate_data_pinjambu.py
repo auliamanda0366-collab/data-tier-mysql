@@ -1,616 +1,439 @@
-import random
-import argparse
+"""
+Generator data dummy untuk database pinjambu (MySQL 8.4).
+Menghasilkan data yang sesuai dengan skema ternormalisasi:
+- kategori (11 referensi)
+- penerbit (8 referensi)
+- anggota (default 50.000)
+- petugas (default 50, termasuk PTG001 Dewi Anjani)
+- buku (default 10.000, stok_tersedia sinkron dengan pinjaman aktif)
+- peminjaman (default 500.000)
+- detail_peminjaman (default 500.000)
+- pengembalian & detail_pengembalian (untuk transaksi yang sudah dikembalikan)
 
+Instalasi:
+    pip install Faker
+
+Jalankan:
+    python generate_data_pinjambu.py
+
+Output default:
+    perpustakaan_data_500k.sql
+"""
+
+import argparse
+import os
+import random
+import tempfile
 from datetime import date, timedelta
 from faker import Faker
 
-# ==========================================
-# KONFIGURASI GENERATOR PINJAMBU
-# ==========================================
-
 fake = Faker("id_ID")
-
 Faker.seed(2026)
 random.seed(2026)
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--test", action="store_true")
-args = parser.parse_args()
+# Jumlah data default
+DEFAULT_NUM_ANGGOTA = 50_000
+DEFAULT_NUM_BUKU = 10_000
+DEFAULT_NUM_PETUGAS = 50
+DEFAULT_NUM_TRANSAKSI = 500_000
 
-TEST_MODE = args.test
+DEFAULT_OUTPUT_FILE = "perpustakaan_data_500k.sql"
+BATCH_SIZE = 1_000
 
-if TEST_MODE:
-    NUM_ANGGOTA = 100
-    NUM_BUKU = 50
-    NUM_PETUGAS = 5
-    NUM_TRANSAKSI = 1000
-    OUTPUT_FILE = "pinjambu_data_test.sql"
-else:
-    NUM_ANGGOTA = 50_000
-    NUM_BUKU = 10_000
-    NUM_PETUGAS = 50
-    NUM_TRANSAKSI = 500_000
-    OUTPUT_FILE = "pinjambu_data_500k.sql"
-
-BATCH_SIZE = 1000
 DENDA_PER_HARI = 1000
-
-TODAY = date.today()
-START_DATE = TODAY - timedelta(days=1825)
+LAMA_PINJAM_HARI = 7
+TANGGAL_ACUAN = date(2026, 12, 21)
 
 PROGRAM_STUDI = [
-    "D3 Teknik Informatika",
-    "D3 Teknik Mesin",
-    "D3 Teknik Pendingin dan Tata Udara",
-    "D4 Rekayasa Perangkat Lunak",
-    "D4 Teknologi Rekayasa Manufaktur"
+    "Teknik Informatika",
+    "Rekayasa Perangkat Lunak",
+    "Teknik Mesin",
+    "Teknik Pendingin dan Tata Udara",
+    "Teknik Elektronika",
+    "Perancangan Manufaktur",
+    "Teknik Komputer",
+    "Sistem Informasi",
 ]
 
-KATEGORI = [
+KATEGORI_BUKU = [
     "Teknologi Informasi",
     "Pemrograman",
     "Basis Data",
     "Jaringan Komputer",
     "Matematika",
-    "Teknik Mesin",
-    "Manajemen",
     "Bahasa",
+    "Manajemen",
+    "Teknik",
+    "Sains",
+    "Novel",
     "Pendidikan",
-    "Umum"
+]
+
+PENULIS = [
+    "Budi Santoso", "Siti Rahmawati", "Andi Wijaya",
+    "Dewi Anggraini", "Rina Kurniawati", "Agus Setiawan",
+    "Rudi Hartono", "Maya Putri", "Dian Pratama",
+    "Ahmad Fauzi", "Nina Marlina", "Eko Saputra",
 ]
 
 PENERBIT = [
-    "Andi",
-    "Elex Media Komputindo",
-    "Gramedia",
-    "Informatika",
-    "Erlangga",
-    "Deepublish",
-    "Salemba",
-    "Bumi Aksara",
-    "Prenada Media",
-    "Mizan"
+    "Penerbit Informatika", "Andi Publisher", "Erlangga",
+    "Gramedia", "Deepublish", "Media Komputindo",
+    "Pustaka Ilmu", "Cipta Media",
 ]
 
-TOPIK_BUKU = [
-    "Pemrograman Java",
-    "Pemrograman Python",
-    "Basis Data MySQL",
-    "Pemrograman Web",
-    "Sistem Operasi",
-    "Jaringan Komputer",
-    "Algoritma dan Struktur Data",
-    "Rekayasa Perangkat Lunak",
-    "Kecerdasan Buatan",
-    "Keamanan Komputer",
-    "Internet of Things",
-    "Matematika Teknik"
-]
+KONDISI_BUKU = ("Baik", "Rusak", "Hilang")
+KONDISI_WEIGHTS = (0.98, 0.015, 0.005)
 
-# ==========================================
-# FUNGSI SQL
-# ==========================================
+
+class RawSQL:
+    """Penanda literal SQL mentah (mis. variabel MySQL @kat_1) tanpa tanda kutip."""
+
+    def __init__(self, expr: str):
+        self.expr = expr
+
 
 def sql_value(value):
-
+    """Mengubah nilai Python menjadi literal SQL yang aman."""
     if value is None:
         return "NULL"
-
+    if isinstance(value, RawSQL):
+        return value.expr
     if isinstance(value, (int, float)):
         return str(value)
-
-    value = str(value)
-
-    value = value.replace("\\", "\\\\")
-    value = value.replace("'", "''")
-    value = value.replace("\r", " ")
-    value = value.replace("\n", " ")
-
-    return "'" + value + "'"
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "''") + "'"
 
 
-def write_insert(file, table, columns, rows):
+def write_insert(file, table, columns, rows, ignore=False):
+    """Menulis INSERT multi-row agar file ringkas dan import cepat."""
+    if not rows:
+        return
 
-    batch = []
+    kw = "INSERT IGNORE INTO" if ignore else "INSERT INTO"
+    column_sql = ", ".join(f"`{col}`" for col in columns)
+    file.write(f"{kw} `{table}` ({column_sql}) VALUES\n")
+    values = ["(" + ", ".join(sql_value(v) for v in row) + ")" for row in rows]
+    file.write(",\n".join(values) + ";\n\n")
 
-    column_names = ", ".join(
-        f"`{column}`" for column in columns
+
+def write_referensi(file):
+    """Menulis data referensi kategori & penerbit serta variabel ID MySQL."""
+    file.write("-- Referensi kategori\n")
+    file.write("INSERT IGNORE INTO `kategori` (`nama_kategori`) VALUES\n")
+    file.write(",\n".join(f"({sql_value(k)})" for k in KATEGORI_BUKU) + ";\n\n")
+
+    file.write("-- Referensi penerbit\n")
+    selects = [f"SELECT {sql_value(PENERBIT[0])} AS nama_penerbit"]
+    for p in PENERBIT[1:]:
+        selects.append(f"UNION ALL SELECT {sql_value(p)}")
+    file.write(
+        "INSERT INTO `penerbit` (`nama_penerbit`)\n"
+        "SELECT v.nama_penerbit\n"
+        "FROM (\n    " + "\n    ".join(selects) + "\n) v\n"
+        "WHERE NOT EXISTS (\n"
+        "    SELECT 1 FROM `penerbit` p WHERE p.nama_penerbit = v.nama_penerbit\n"
+        ");\n\n"
     )
 
-    def flush():
-
-        if not batch:
-            return
-
+    file.write("-- Variabel ID referensi agar aman meskipun ID berbeda\n")
+    for idx, k in enumerate(KATEGORI_BUKU, start=1):
         file.write(
-            f"INSERT INTO `{table}` "
-            f"({column_names}) VALUES\n"
+            f"SET @kat_{idx} = (SELECT id_kategori FROM `kategori` "
+            f"WHERE nama_kategori = {sql_value(k)} LIMIT 1);\n"
         )
-
-        file.write(",\n".join(batch))
-        file.write(";\n\n")
-
-        batch.clear()
-
-    for row in rows:
-
-        values = ", ".join(
-            sql_value(value) for value in row
+    file.write("\n")
+    for idx, p in enumerate(PENERBIT, start=1):
+        file.write(
+            f"SET @pen_{idx} = (SELECT id_penerbit FROM `penerbit` "
+            f"WHERE nama_penerbit = {sql_value(p)} LIMIT 1);\n"
         )
+    file.write("\n")
 
-        batch.append(f"({values})")
 
+def generate_anggota(file, num_anggota):
+    print(f"Membuat {num_anggota:,} data anggota...")
+    cols = [
+        "id_anggota", "nim", "nama", "email",
+        "program_studi", "no_telepon", "status",
+    ]
+    batch = []
+    for i in range(1, num_anggota + 1):
+        nim = f"2024{i:06d}"
+        nama = fake.name()[:120]
+        email = f"anggota{i}@example.com"
+        prodi = random.choice(PROGRAM_STUDI)
+        telepon = fake.phone_number()[:20]
+        status = "Aktif" if random.random() < 0.90 else "Nonaktif"
+
+        batch.append((i, nim, nama, email, prodi, telepon, status))
         if len(batch) >= BATCH_SIZE:
-            flush()
+            write_insert(file, "anggota", cols, batch)
+            batch.clear()
 
-    flush()
+    write_insert(file, "anggota", cols, batch)
 
 
-# ==========================================
-# GENERATE DATA KATEGORI
-# ==========================================
+def generate_petugas(file, num_petugas):
+    print(f"Membuat {num_petugas:,} data petugas...")
+    cols = ["id_petugas", "kode_petugas", "nama", "email", "no_telepon"]
 
-def generate_kategori():
-
-    for i, nama in enumerate(KATEGORI, 1):
-
-        yield (
-            i,
-            nama,
-            "Kategori buku " + nama
-        )
-
-
-# ==========================================
-# GENERATE DATA PENERBIT
-# ==========================================
-
-def generate_penerbit():
-
-    for i, nama in enumerate(PENERBIT, 1):
-
-        yield (
-            i,
-            nama,
-            fake.city(),
-            f"penerbit{i}@example.com",
-            f"021{i:08d}"
-        )
-
-
-# ==========================================
-# GENERATE DATA ANGGOTA
-# ==========================================
-
-def generate_anggota():
-
-    for i in range(1, NUM_ANGGOTA + 1):
-
-        yield (
-            i,
-            f"2024{i:06d}",
-            fake.name(),
-            f"anggota{i}@example.com",
-            random.choice(PROGRAM_STUDI),
-            f"08{i:010d}",
-            fake.address()[:255],
-            "Aktif"
-        )
-
-
-# ==========================================
-# GENERATE DATA PETUGAS
-# ==========================================
-
-def generate_petugas():
-
-    for i in range(1, NUM_PETUGAS + 1):
-
-        yield (
-            i,
-            f"PTG{i:04d}",
-            fake.name(),
-            f"petugas{i}@example.com",
-            f"0812{i:08d}",
-            fake.address()[:255]
-        )
-
-
-# ==========================================
-# GENERATE DATA TRANSAKSI
-# ==========================================
-
-peminjaman_rows = []
-detail_peminjaman_rows = []
-
-pengembalian_rows = []
-detail_pengembalian_rows = []
-
-riwayat_rows = []
-
-stok_dipinjam = [0] * (NUM_BUKU + 1)
-
-jumlah_pengembalian = 0
-
-print("Menyiapkan transaksi...")
-
-for i in range(1, NUM_TRANSAKSI + 1):
-
-    id_anggota = random.randint(1, NUM_ANGGOTA)
-    id_buku = random.randint(1, NUM_BUKU)
-    id_petugas = random.randint(1, NUM_PETUGAS)
-
-    tanggal_pinjam = fake.date_between(
-        start_date=START_DATE,
-        end_date=TODAY
-    )
-
-    jatuh_tempo = tanggal_pinjam + timedelta(days=7)
-
-    tanggal_kembali = tanggal_pinjam + timedelta(
-        days=random.randint(1, 14)
-    )
-
-    sudah_kembali = (
-        random.random() < 0.90
-        and tanggal_kembali <= TODAY
-    )
-
-    kode_transaksi = f"TRX{i:09d}"
-
-    if sudah_kembali:
-
-        status = "Dikembalikan"
-
-    elif TODAY > jatuh_tempo:
-
-        status = "Terlambat"
-        stok_dipinjam[id_buku] += 1
-
-    else:
-
-        status = "Dipinjam"
-        stok_dipinjam[id_buku] += 1
-
-    peminjaman_rows.append((
-        i,
-        kode_transaksi,
-        id_anggota,
-        id_petugas,
-        tanggal_pinjam,
-        jatuh_tempo,
-        status,
-        "Data dummy PINJAMBU",
-        f"{tanggal_pinjam} 08:00:00"
-    ))
-
-    detail_peminjaman_rows.append((
-        i,
-        i,
-        id_buku,
-        1
-    ))
-
-    riwayat_rows.append((
-        None,
-        i,
-        None,
-        "Peminjaman",
-        f"Peminjaman buku {kode_transaksi}",
-        f"{tanggal_pinjam} 08:00:00"
-    ))
-
-    # ======================================
-    # DATA PENGEMBALIAN
-    # ======================================
-
-    if sudah_kembali:
-
-        jumlah_pengembalian += 1
-
-        id_pengembalian = jumlah_pengembalian
-
-        terlambat = max(
-            0,
-            (tanggal_kembali - jatuh_tempo).days
-        )
-
-        denda = terlambat * DENDA_PER_HARI
-
-        pengembalian_rows.append((
-            id_pengembalian,
-            f"KMB{id_pengembalian:09d}",
-            i,
-            id_petugas,
-            tanggal_kembali,
-            denda,
-            "Pengembalian buku",
-            f"{tanggal_kembali} 10:00:00"
-        ))
-
-        detail_pengembalian_rows.append((
-            id_pengembalian,
-            id_pengembalian,
-            i,
-            1,
-            "Baik",
-            denda,
-            "Buku dikembalikan"
-        ))
-
-        riwayat_rows.append((
-            None,
-            i,
-            id_pengembalian,
-            "Pengembalian",
-            f"Pengembalian buku {kode_transaksi}",
-            f"{tanggal_kembali} 10:00:00"
-        ))
-
-    if i % 50_000 == 0:
-
-        print(
-            f"Transaksi disiapkan: "
-            f"{i:,}/{NUM_TRANSAKSI:,}"
-        )
-
-
-# ==========================================
-# GENERATE DATA BUKU
-# ==========================================
-
-def generate_buku():
-
-    for i in range(1, NUM_BUKU + 1):
-
-        stok_tersedia = random.randint(1, 20)
-
-        stok_total = (
-            stok_tersedia + stok_dipinjam[i]
-        )
-
-        yield (
-            i,
-            f"BK{i:07d}",
-            f"978{i:010d}",
-            f"{random.choice(TOPIK_BUKU)} - Edisi {i}",
-            fake.name(),
-            random.randint(1, len(PENERBIT)),
-            random.randint(1, len(KATEGORI)),
-            random.randint(2000, TODAY.year),
-            stok_total,
-            stok_tersedia,
-            f"RAK-{random.randint(1, 100):03d}",
-            "Koleksi buku perpustakaan PINJAMBU"
-        )
-
-
-# ==========================================
-# MENULIS FILE SQL
-# ==========================================
-
-print("Membuat file SQL...")
-
-with open(OUTPUT_FILE, "w", encoding="utf-8") as file:
-
-    file.write("-- DATA DUMMY PINJAMBU\n")
-    file.write("SET NAMES utf8mb4;\n")
-    file.write("SET time_zone = '+07:00';\n")
-    file.write("START TRANSACTION;\n\n")
-
-    print("Generate kategori...")
-
-    write_insert(
-        file,
-        "kategori",
-        [
-            "id_kategori",
-            "nama_kategori",
-            "deskripsi"
-        ],
-        generate_kategori()
-    )
-
-    print("Generate penerbit...")
-
-    write_insert(
-        file,
-        "penerbit",
-        [
-            "id_penerbit",
-            "nama_penerbit",
-            "alamat",
-            "email",
-            "no_telepon"
-        ],
-        generate_penerbit()
-    )
-
-    print("Generate anggota...")
-
-    write_insert(
-        file,
-        "anggota",
-        [
-            "id_anggota",
-            "nim",
-            "nama",
-            "email",
-            "program_studi",
-            "no_telepon",
-            "alamat",
-            "status"
-        ],
-        generate_anggota()
-    )
-
-    print("Generate petugas...")
-
+    # Pertahankan petugas id=1 (sesuai dump pinjambu terbaru) dengan INSERT IGNORE
     write_insert(
         file,
         "petugas",
-        [
-            "id_petugas",
-            "kode_petugas",
-            "nama",
-            "email",
-            "no_telepon",
-            "alamat"
-        ],
-        generate_petugas()
+        cols,
+        [(1, "PTG001", "Dewi Anjani", "Rinnnoo1010@gmail.com", None)],
+        ignore=True,
     )
 
-    print("Generate buku...")
+    rows = []
+    for i in range(2, num_petugas + 1):
+        rows.append((
+            i,
+            f"PTG{i:04d}",
+            fake.name()[:120],
+            f"petugas{i}@example.com",
+            fake.phone_number()[:20],
+        ))
 
-    write_insert(
-        file,
-        "buku",
-        [
-            "id_buku",
-            "kode_buku",
-            "isbn",
-            "judul",
-            "penulis",
-            "id_penerbit",
-            "id_kategori",
-            "tahun_terbit",
-            "stok",
-            "stok_tersedia",
-            "lokasi_rak",
-            "deskripsi"
-        ],
-        generate_buku()
+    write_insert(file, "petugas", cols, rows)
+
+
+def prepare_buku_meta(num_buku):
+    """Menyiapkan metadata buku agar stok_tersedia dapat disinkronkan."""
+    print(f"Menyiapkan {num_buku:,} metadata buku...")
+    meta = []
+    for i in range(1, num_buku + 1):
+        kat_idx = random.randint(1, len(KATEGORI_BUKU))
+        pen_idx = random.randint(1, len(PENERBIT))
+        kat_nama = KATEGORI_BUKU[kat_idx - 1]
+        kode = f"BK{i:07d}"
+        isbn = f"978{i:010d}"
+        judul = f"{kat_nama}: {fake.catch_phrase()}"[:200]
+        penulis = random.choice(PENULIS)
+        tahun = random.randint(2000, 2026)
+        stok_awal = random.randint(5, 25)
+        lokasi_rak = f"Rak {chr(65 + ((kat_idx - 1) % 6))}-{random.randint(1, 5):02d}"
+        deskripsi = f"Buku referensi {kat_nama} untuk mahasiswa Politeknik Negeri Indramayu."
+        meta.append((
+            i, kode, isbn, judul, penulis, pen_idx, kat_idx,
+            tahun, stok_awal, lokasi_rak, deskripsi,
+        ))
+    return meta
+
+
+def write_buku(file, meta, active_loans):
+    print(f"Menulis {len(meta):,} data buku...")
+    cols = [
+        "id_buku", "kode_buku", "isbn", "judul", "penulis",
+        "id_penerbit", "id_kategori", "tahun_terbit",
+        "stok", "stok_tersedia", "lokasi_rak", "deskripsi",
+    ]
+    batch = []
+    for (
+        id_buku, kode, isbn, judul, penulis, pen_idx, kat_idx,
+        tahun, stok_awal, lokasi_rak, deskripsi,
+    ) in meta:
+        dipinjam = active_loans[id_buku]
+        stok = max(stok_awal, dipinjam + random.randint(0, 5))
+        stok_tersedia = stok - dipinjam
+        batch.append((
+            id_buku, kode, isbn, judul, penulis,
+            RawSQL(f"@pen_{pen_idx}"), RawSQL(f"@kat_{kat_idx}"), tahun,
+            stok, stok_tersedia, lokasi_rak, deskripsi,
+        ))
+        if len(batch) >= BATCH_SIZE:
+            write_insert(file, "buku", cols, batch)
+            batch.clear()
+
+    write_insert(file, "buku", cols, batch)
+
+
+def generate_transaksi_to_temp(
+    temp_path, num_anggota, num_buku, num_petugas, num_transaksi
+):
+    print(f"Membuat {num_transaksi:,} data transaksi beserta detail & pengembalian...")
+    active_loans = [0] * (num_buku + 1)
+
+    start_date = date(2022, 1, 1)
+    end_date = TANGGAL_ACUAN
+    total_days = (end_date - start_date).days
+
+    peminjaman_cols = [
+        "id_peminjaman", "kode_transaksi", "id_anggota", "id_petugas",
+        "tanggal_pinjam", "tanggal_jatuh_tempo", "status", "keterangan",
+    ]
+    detail_pinjam_cols = ["id_detail", "id_peminjaman", "id_buku", "jumlah"]
+    pengembalian_cols = [
+        "id_pengembalian", "kode_pengembalian", "id_peminjaman",
+        "id_petugas", "tanggal_pengembalian", "total_denda", "keterangan",
+    ]
+    detail_kembali_cols = [
+        "id_detail_pengembalian", "id_pengembalian", "id_detail",
+        "jumlah_dikembalikan", "kondisi_buku", "denda", "keterangan",
+    ]
+
+    batch_pinjam = []
+    batch_detail_pinjam = []
+    batch_kembali = []
+    batch_detail_kembali = []
+
+    pengembalian_id = 0
+    total_aktif = 0
+
+    with open(temp_path, "w", encoding="utf-8") as tf:
+        for i in range(1, num_transaksi + 1):
+            id_anggota = random.randint(1, num_anggota)
+            id_buku = random.randint(1, num_buku)
+            id_petugas_pinjam = random.randint(1, num_petugas)
+
+            tanggal_pinjam = start_date + timedelta(days=random.randint(0, total_days))
+            tanggal_tempo = tanggal_pinjam + timedelta(days=LAMA_PINJAM_HARI)
+            hari_sejak_pinjam = (TANGGAL_ACUAN - tanggal_pinjam).days
+
+            # Transaksi lama mayoritas sudah dikembalikan; transaksi baru banyak yg masih dipinjam
+            prob_kembali = 0.30 if hari_sejak_pinjam <= 14 else 0.97
+            sudah_kembali = hari_sejak_pinjam > 0 and random.random() < prob_kembali
+
+            if sudah_kembali:
+                max_durasi = min(14, hari_sejak_pinjam)
+                tanggal_kembali = tanggal_pinjam + timedelta(days=random.randint(1, max_durasi))
+                hari_terlambat = max(0, (tanggal_kembali - tanggal_tempo).days)
+                status = "Terlambat" if hari_terlambat > 0 else "Dikembalikan"
+                denda_val = hari_terlambat * DENDA_PER_HARI
+                kondisi = random.choices(KONDISI_BUKU, weights=KONDISI_WEIGHTS, k=1)[0]
+                ket_pinjam = None
+                ket_kembali = (
+                    f"Terlambat {hari_terlambat} hari" if hari_terlambat > 0 else None
+                )
+
+                pengembalian_id += 1
+                id_petugas_kembali = random.randint(1, num_petugas)
+                denda_sql = RawSQL(f"{denda_val:.2f}")
+
+                batch_kembali.append((
+                    pengembalian_id,
+                    f"KMB{pengembalian_id:09d}",
+                    i,
+                    id_petugas_kembali,
+                    tanggal_kembali.isoformat(),
+                    denda_sql,
+                    ket_kembali,
+                ))
+                batch_detail_kembali.append((
+                    pengembalian_id,
+                    pengembalian_id,
+                    i,
+                    1,
+                    kondisi,
+                    denda_sql,
+                    None if kondisi == "Baik" else f"Buku dikembalikan dalam kondisi {kondisi.lower()}",
+                ))
+            else:
+                active_loans[id_buku] += 1
+                total_aktif += 1
+                status = "Terlambat" if tanggal_tempo < TANGGAL_ACUAN else "Dipinjam"
+                ket_pinjam = None
+
+            batch_pinjam.append((
+                i,
+                f"TRX{i:09d}",
+                id_anggota,
+                id_petugas_pinjam,
+                tanggal_pinjam.isoformat(),
+                tanggal_tempo.isoformat(),
+                status,
+                ket_pinjam,
+            ))
+            batch_detail_pinjam.append((i, i, id_buku, 1))
+
+            if len(batch_pinjam) >= BATCH_SIZE:
+                write_insert(tf, "peminjaman", peminjaman_cols, batch_pinjam)
+                write_insert(tf, "detail_peminjaman", detail_pinjam_cols, batch_detail_pinjam)
+                batch_pinjam.clear()
+                batch_detail_pinjam.clear()
+
+            if len(batch_kembali) >= BATCH_SIZE:
+                write_insert(tf, "pengembalian", pengembalian_cols, batch_kembali)
+                write_insert(tf, "detail_pengembalian", detail_kembali_cols, batch_detail_kembali)
+                batch_kembali.clear()
+                batch_detail_kembali.clear()
+
+            if num_transaksi >= 50_000 and i % 50_000 == 0:
+                print(f"  {i:,}/{num_transaksi:,} transaksi selesai")
+
+        write_insert(tf, "peminjaman", peminjaman_cols, batch_pinjam)
+        write_insert(tf, "detail_peminjaman", detail_pinjam_cols, batch_detail_pinjam)
+        write_insert(tf, "pengembalian", pengembalian_cols, batch_kembali)
+        write_insert(tf, "detail_pengembalian", detail_kembali_cols, batch_detail_kembali)
+
+    return active_loans, pengembalian_id, total_aktif
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Generator data dummy untuk database pinjambu."
+    )
+    parser.add_argument("--anggota", type=int, default=DEFAULT_NUM_ANGGOTA)
+    parser.add_argument("--buku", type=int, default=DEFAULT_NUM_BUKU)
+    parser.add_argument("--petugas", type=int, default=DEFAULT_NUM_PETUGAS)
+    parser.add_argument("--transaksi", type=int, default=DEFAULT_NUM_TRANSAKSI)
+    parser.add_argument("--output", default=DEFAULT_OUTPUT_FILE)
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    if args.petugas < 1:
+        raise ValueError("Jumlah petugas minimal 1.")
+
+    meta_buku = prepare_buku_meta(args.buku)
+
+    fd, temp_path = tempfile.mkstemp(prefix="pinjambu_trx_", suffix=".sql")
+    os.close(fd)
+
+    try:
+        active_loans, total_kembali, total_aktif = generate_transaksi_to_temp(
+            temp_path, args.anggota, args.buku, args.petugas, args.transaksi
+        )
+
+        with open(args.output, "w", encoding="utf-8") as f:
+            f.write("-- Data dummy perpustakaan Politeknik Negeri Indramayu\n")
+            f.write("-- Disesuaikan dengan skema database pinjambu (MySQL 8.4)\n")
+            f.write("-- Jalankan setelah pinjambu.sql pada tabel master/transaksi kosong.\n\n")
+            f.write("USE pinjambu;\n")
+            f.write("SET FOREIGN_KEY_CHECKS = 0;\n")
+            f.write("SET AUTOCOMMIT = 0;\n\n")
+
+            write_referensi(f)
+            generate_anggota(f, args.anggota)
+            generate_petugas(f, args.petugas)
+            write_buku(f, meta_buku, active_loans)
+
+            print("Menggabungkan data transaksi ke file output...")
+            with open(temp_path, "r", encoding="utf-8") as tf:
+                while True:
+                    chunk = tf.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+
+            f.write("COMMIT;\n")
+            f.write("SET FOREIGN_KEY_CHECKS = 1;\n")
+            f.write("SET AUTOCOMMIT = 1;\n")
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+    print("\nSelesai!")
+    print(f"File SQL berhasil dibuat: {args.output}")
+    print(
+        f"Total data: {len(KATEGORI_BUKU)} kategori + {len(PENERBIT)} penerbit + "
+        f"{args.anggota:,} anggota + {args.petugas:,} petugas + "
+        f"{args.buku:,} buku + {args.transaksi:,} peminjaman "
+        f"({total_kembali:,} pengembalian, {total_aktif:,} masih aktif)."
     )
 
-    print("Generate pengaturan...")
 
-    write_insert(
-        file,
-        "pengaturan",
-        [
-            "nama_pengaturan",
-            "nilai_pengaturan",
-            "deskripsi"
-        ],
-        [
-            (
-                "denda_per_hari",
-                "1000",
-                "Denda keterlambatan per hari"
-            ),
-            (
-                "lama_peminjaman",
-                "7",
-                "Lama peminjaman dalam hari"
-            )
-        ]
-    )
-
-    print("Generate peminjaman...")
-
-    write_insert(
-        file,
-        "peminjaman",
-        [
-            "id_peminjaman",
-            "kode_transaksi",
-            "id_anggota",
-            "id_petugas",
-            "tanggal_pinjam",
-            "tanggal_jatuh_tempo",
-            "status",
-            "keterangan",
-            "created_at"
-        ],
-        peminjaman_rows
-    )
-
-    print("Generate detail peminjaman...")
-
-    write_insert(
-        file,
-        "detail_peminjaman",
-        [
-            "id_detail",
-            "id_peminjaman",
-            "id_buku",
-            "jumlah"
-        ],
-        detail_peminjaman_rows
-    )
-
-    print("Generate pengembalian...")
-
-    write_insert(
-        file,
-        "pengembalian",
-        [
-            "id_pengembalian",
-            "kode_pengembalian",
-            "id_peminjaman",
-            "id_petugas",
-            "tanggal_pengembalian",
-            "total_denda",
-            "keterangan",
-            "created_at"
-        ],
-        pengembalian_rows
-    )
-
-    print("Generate detail pengembalian...")
-
-    write_insert(
-        file,
-        "detail_pengembalian",
-        [
-            "id_detail_pengembalian",
-            "id_pengembalian",
-            "id_detail",
-            "jumlah_dikembalikan",
-            "kondisi_buku",
-            "denda",
-            "keterangan"
-        ],
-        detail_pengembalian_rows
-    )
-
-    print("Generate riwayat transaksi...")
-
-    write_insert(
-        file,
-        "riwayat_transaksi",
-        [
-            "id_user",
-            "id_peminjaman",
-            "id_pengembalian",
-            "jenis_aktivitas",
-            "keterangan",
-            "waktu_aktivitas"
-        ],
-        riwayat_rows
-    )
-
-    file.write("COMMIT;\n")
-
-# ==========================================
-# HASIL GENERATOR
-# ==========================================
-
-print("\n" + "=" * 50)
-print("GENERATE DATA PINJAMBU BERHASIL")
-print("=" * 50)
-
-print(f"Mode                 : {'TEST' if TEST_MODE else 'FULL'}")
-print(f"Kategori             : {len(KATEGORI):,}")
-print(f"Penerbit             : {len(PENERBIT):,}")
-print(f"Anggota              : {NUM_ANGGOTA:,}")
-print(f"Buku                 : {NUM_BUKU:,}")
-print(f"Petugas              : {NUM_PETUGAS:,}")
-print(f"Peminjaman           : {NUM_TRANSAKSI:,}")
-print(f"Detail peminjaman    : {NUM_TRANSAKSI:,}")
-print(f"Pengembalian         : {jumlah_pengembalian:,}")
-print(f"Detail pengembalian  : {jumlah_pengembalian:,}")
-print(f"Riwayat transaksi    : {len(riwayat_rows):,}")
-print(f"File output          : {OUTPUT_FILE}")
-
-print("=" * 50)
+if __name__ == "__main__":
+    main()
